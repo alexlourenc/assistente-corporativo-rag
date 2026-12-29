@@ -1,0 +1,5 @@
+# Mantém os chunks byte a byte como no enunciado, inclusive no Windows
+chunks/** -text
+
+# Scripts do Windows precisam de CRLF
+*.bat text eol=crlf
