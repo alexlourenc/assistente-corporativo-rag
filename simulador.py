@@ -194,10 +194,11 @@ def mostrar_bastidores(mensagem: dict, config: Config) -> None:
             "cosseno compara os dois: quanto menor, mais parecido. Similaridade = 1 − distância. "
             f"Só os {config.top_k} primeiros vão para o modelo, que escolhe quais usar."
         )
+        st.markdown("**Tokens e tempo**")
         entrada, saida, total, tempo = st.columns(4)
-        entrada.metric("Tokens de entrada", milhar(medidas["tokens_entrada"]))
-        saida.metric("Tokens de saída", milhar(medidas["tokens_saida"]))
-        total.metric("Total de tokens", milhar(sum(medidas[m] for m in medidas if m.startswith("tokens"))))
+        entrada.metric("Entrada", milhar(medidas["tokens_entrada"]))
+        saida.metric("Saída", milhar(medidas["tokens_saida"]))
+        total.metric("Total", milhar(sum(medidas[m] for m in medidas if m.startswith("tokens"))))
         tempo.metric("Tempo", segundos(medidas["ms_busca"] + medidas["ms_geracao"]))
         st.caption(
             f"O total inclui {medidas['tokens_embedding']} tokens para transformar a pergunta em vetor. "

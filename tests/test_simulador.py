@@ -201,8 +201,8 @@ def test_bastidores_mostram_todos_os_trechos_e_os_tokens(abrir_web, config):
     assert list(tabela["Situação"][: config.top_k]).count("Fora") == 0
     assert set(tabela["Situação"][config.top_k :]) == {"Fora"}
     assert "Usado na resposta" in set(tabela["Situação"])
-    assert {m.label: m.value for m in tela.metric if "okens" in m.label} == {
-        "Tokens de entrada": "700", "Tokens de saída": "60", "Total de tokens": "770"
+    assert {m.label: m.value for m in tela.metric if m.label in ("Entrada", "Saída", "Total")} == {
+        "Entrada": "700", "Saída": "60", "Total": "770"
     }
 
 
