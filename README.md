@@ -59,6 +59,8 @@ O **estado** é um dicionário que passa por todos os nós. Cada nó lê o que p
 | ChromaDB local | Guarda vetor, texto e metadados juntos, sem servidor | FAISS, que guarda só vetores; pgvector, que exige PostgreSQL |
 | Distância do cosseno | Compara o significado, sem depender do tamanho do texto | Distância euclidiana |
 | Resposta em formato fixo | O código sabe com certeza se houve resposta e quais fontes foram usadas | Interpretar texto livre |
+| Simulador em Streamlit, local | Tela de chat em Python puro, com o mesmo grafo da linha de comando; sem hospedagem e sem expor a chave | Página web com API própria |
+| Feedback em CSV | Um avaliador por vez, e o arquivo abre no Excel | Banco de dados, se houver vários usuários |
 | Sem reranking | É opcional, e com 15 trechos curtos a busca já ordena um universo pequeno | Cross-Encoder, se a base crescer |
 
 ## 4. Estrutura
@@ -72,7 +74,10 @@ O **estado** é um dicionário que passa por todos os nós. Cada nó lê o que p
 │   ├── recuperacao.py       # busca semântica com Top-K
 │   ├── geracao.py           # prompt e chamada ao LLM
 │   ├── grafo.py             # nós e caminhos do LangGraph
+│   ├── feedback.py          # registro do 👍/👎 em CSV
 │   └── __main__.py          # linha de comando
+├── simulador.py             # tela de chat em Streamlit
+├── simulador.bat            # prepara o ambiente e abre o simulador no Windows
 ├── avaliacao/               # perguntas de teste e gerador das evidências
 ├── reports/evidencias.md    # pergunta, chunks recuperados e resposta
 ├── avaliar.bat              # prepara o ambiente e roda a avaliação no Windows
@@ -101,6 +106,18 @@ python -m assistente indexar
 python -m assistente perguntar "Qual é o limite de hospedagem?"
 python -m assistente conversar
 ```
+
+### Simulador
+
+```powershell
+streamlit run simulador.py
+```
+
+No Windows, o arquivo `simulador.bat` prepara o ambiente, indexa se for preciso e abre a tela.
+
+O simulador é um extra ao enunciado: um chat que mostra a resposta, as fontes consultadas e os botões 👍/👎. No 👎, é possível escrever o que estava errado. Cada avaliação vai para `data/feedback.csv` com a pergunta, a resposta e as fontes, e um voto novo substitui o anterior.
+
+O feedback **não altera o assistente sozinho**. Ele mostra a quem mantém o projeto quais respostas revisar, e uma pergunta mal avaliada pode entrar na lista de `avaliacao/perguntas.json`.
 
 ### Parâmetros do `.env`
 

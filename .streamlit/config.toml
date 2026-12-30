@@ -1,0 +1,9 @@
+[server]
+address = "localhost"        # só abre neste computador
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"      # esconde o menu de desenvolvimento
