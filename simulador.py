@@ -8,6 +8,7 @@ A tela não tem regra de negócio: ela chama o mesmo grafo usado na linha de com
 """
 from __future__ import annotations
 
+from pathlib import Path
 from uuid import uuid4
 
 import streamlit as st
@@ -22,11 +23,29 @@ ARQUIVO_FEEDBACK = RAIZ / "data" / "feedback.csv"
 VOTOS = {1: "positiva", 0: "negativa"}  # valores devolvidos pelo componente de joia
 PROVEDORES = {"google": "Entrar com Google", "microsoft": "Entrar com Microsoft"}
 PRIVACIDADE = "https://github.com/alexlourenc/assistente-corporativo-rag/blob/main/PRIVACIDADE.md"
-EXEMPLOS = [
-    "Qual é o limite de reembolso para despesas com alimentação?",
-    "Posso viajar de classe executiva?",
-    "Posso levar um acompanhante na viagem?",
-]
+CODIGO = "https://github.com/alexlourenc/assistente-corporativo-rag"
+EXEMPLOS = {
+    "Qual é o limite de reembolso para despesas com alimentação?": ":material/restaurant:",
+    "Qual é o limite da diária de hotel?": ":material/hotel:",
+    "Posso viajar de classe executiva?": ":material/flight:",
+    "Qual é o prazo para prestar contas depois da viagem?": ":material/event:",
+}
+PLACA = """
+<div class="placa">
+  <i></i>
+  <div><strong>Assistente de viagens</strong><span>Política de viagens e reembolsos</span></div>
+</div>
+"""
+# Os títulos vêm dos nomes dos arquivos, que não têm acento. A correção vale só para a tela
+ACENTOS = {
+    "abrangencia": "abrangência", "Solicitacao": "Solicitação", "Aprovacao": "Aprovação", "aereas": "aéreas",
+    "Alimentacao": "Alimentação", "nao": "não", "reembolsaveis": "reembolsáveis", "Comprovacao": "Comprovação",
+    "prestacao": "prestação", "Analise": "Análise", "Devolucao": "Devolução",
+}
+
+
+def acentuar(titulo: str) -> str:
+    return " ".join(ACENTOS.get(palavra, palavra) for palavra in titulo.split())
 
 
 def ler_segredos() -> dict:
@@ -56,6 +75,26 @@ def contar_pessoas(_registro: Registro) -> int:
     return _registro.total_pessoas()
 
 
+def mostrar_entrada(provedores: list[str]) -> None:
+    texto, acesso = st.columns([3, 2], gap="large", vertical_alignment="center")
+    with texto:
+        st.html(
+            '<p class="chamada">Pergunte antes de viajar. Evite surpresa no reembolso.</p>'
+            '<p class="apoio">Limites, prazos e aprovações, respondidos só com base na política de viagens '
+            "e com o trecho usado à vista. Se a política não diz, o assistente avisa.</p>"
+        )
+    with acesso, st.container(border=True, key="entrada"):
+        st.markdown("**Entre para fazer perguntas**")
+        for provedor in provedores:
+            st.button(PROVEDORES[provedor], on_click=st.login, args=(provedor,), type="primary", width="stretch")
+        st.caption(f"Até {LIMITE_POR_PESSOA} perguntas por dia. Não vemos a sua senha.")
+    st.caption(
+        "Projeto de estudo com a política de uma empresa fictícia. Ao entrar, ficam registrados nome, e-mail, acessos, "
+        "perguntas e avaliações, para controlar o uso e melhorar o assistente. Não informe dados sigilosos. "
+        f"[Política de privacidade]({PRIVACIDADE})"
+    )
+
+
 def exigir_login(segredos: dict) -> tuple[Registro, str]:
     """Só devolve o controle para quem entrou. Configuração incompleta bloqueia a tela."""
     provedores = [p for p in PROVEDORES if p in segredos.get("auth", {})]
@@ -64,14 +103,7 @@ def exigir_login(segredos: dict) -> tuple[Registro, str]:
         st.stop()
 
     if not st.user.is_logged_in:
-        st.write("Entre com a sua conta para fazer perguntas.")
-        for provedor in provedores:
-            st.button(PROVEDORES[provedor], on_click=st.login, args=(provedor,))
-        st.caption(
-            "Ao entrar, ficam registrados seu nome, e-mail, acessos, perguntas e avaliações, usados só para "
-            "controlar o uso e melhorar o assistente. Não vemos a sua senha. Não informe dados sigilosos. "
-            f"[Política de privacidade]({PRIVACIDADE})"
-        )
+        mostrar_entrada(provedores)
         st.stop()
 
     dados = st.user.to_dict()
@@ -115,12 +147,14 @@ def salvar_voto(mensagem: dict, modelo: str, registro: Registro | None) -> None:
 def mostrar_resposta(mensagem: dict, modelo: str, registro: Registro | None) -> None:
     # Sem o escape, dois "R$" na mesma frase viram fórmula matemática
     st.markdown(mensagem["resposta"].replace("$", "\\$"))
-    if mensagem["fontes"]:
-        with st.expander(f"Fontes ({len(mensagem['fontes'])})"):
-            for chunk in mensagem["chunks"]:
-                if chunk["id"] in mensagem["fontes"]:
-                    st.markdown(f"**{chunk['id']} · {chunk['titulo']}** (similaridade {chunk['similaridade']:.2f})")
-                    st.text(chunk["texto"])
+    usados = [c for c in mensagem["chunks"] if c["id"] in mensagem["fontes"]]
+    if usados:
+        nomes = ", ".join(acentuar(c["titulo"]) for c in usados)
+        with st.expander(f"Fonte: {nomes}", icon=":material/description:"):
+            for chunk in usados:
+                st.markdown(f"**{acentuar(chunk['titulo'])}** (trecho {chunk['id']})")
+                st.text(chunk["texto"])
+                st.caption(f"Similaridade com a pergunta: {chunk['similaridade']:.2f}".replace(".", ","))
 
     id_resposta, argumentos = mensagem["id"], (mensagem, modelo, registro)
     voto = st.feedback("thumbs", key=f"voto_{id_resposta}", on_change=salvar_voto, args=argumentos)
@@ -138,24 +172,36 @@ def mostrar_resposta(mensagem: dict, modelo: str, registro: Registro | None) -> 
         st.caption("Avaliação registrada.")
 
 
-def mostrar_lateral(registro: Registro | None, mensagens: list) -> str | None:
-    """Devolve a pergunta de exemplo clicada, se houver."""
+def mostrar_lateral(registro: Registro | None, usuario_id: str, mensagens: list) -> None:
     with st.sidebar:
-        st.subheader("Perguntas de exemplo")
-        exemplo = next((e for e in EXEMPLOS if st.button(e, width="stretch")), None)
         if registro:
-            st.metric("Pessoas que já acessaram", contar_pessoas(registro))
-            st.caption(f"Limite de {LIMITE_POR_PESSOA} perguntas por dia para cada pessoa.")
+            usadas = min(registro.usadas_hoje(usuario_id), LIMITE_POR_PESSOA)
+            st.markdown(f"Olá, **{st.user.get('name') or 'visitante'}**")
+            st.progress(usadas / LIMITE_POR_PESSOA, text=f"{usadas} de {LIMITE_POR_PESSOA} perguntas hoje")
+            st.metric("Pessoas que já acessaram", contar_pessoas(registro), border=True)
         else:
-            st.subheader("Avaliações registradas")
             votos = [linha["avaliacao"] for linha in feedback.ler(ARQUIVO_FEEDBACK)]
+            st.markdown("**Avaliações registradas**")
             st.write(f"👍 {votos.count('positiva')}  👎 {votos.count('negativa')}")
             st.caption("Gravadas em data/feedback.csv")
-        if st.button("Limpar conversa"):
+        if st.button("Nova conversa", icon=":material/add:", width="stretch", disabled=not mensagens):
             mensagens.clear()
+            st.rerun()
         if registro:
-            st.button("Sair", on_click=st.logout)
-    return exemplo
+            st.button("Sair", icon=":material/logout:", on_click=st.logout, width="stretch")
+        st.caption(f"[Código do projeto]({CODIGO})  \n[Política de privacidade]({PRIVACIDADE})")
+
+
+def mostrar_sugestoes() -> str | None:
+    """Primeira tela do chat. Devolve a pergunta clicada, se houver."""
+    st.html('<p class="chamada">O que você quer saber sobre a viagem?</p>')
+    with st.container(key="sugestoes"):
+        colunas = st.columns(2)
+        cliques = [
+            colunas[i % 2].button(pergunta, icon=icone, width="stretch")
+            for i, (pergunta, icone) in enumerate(EXEMPLOS.items())
+        ]
+    return next((pergunta for pergunta, clicou in zip(EXEMPLOS, cliques) if clicou), None)
 
 
 def responder(grafo, pergunta: str, modelo: str, registro: Registro | None, usuario_id: str) -> dict | None:
@@ -172,8 +218,8 @@ def responder(grafo, pergunta: str, modelo: str, registro: Registro | None, usua
 
 def main() -> None:
     st.set_page_config(page_title="Assistente de viagens", page_icon="✈️")
-    st.title("Assistente de viagens corporativas")
-    st.caption("Responde só com base na política de viagens. Cada pergunta é independente.")
+    st.html(Path(__file__).with_name("estilo.css"))
+    st.html(PLACA)
 
     segredos = ler_segredos()
     registro, usuario_id = exigir_login(segredos) if segredos else (None, "")
@@ -184,16 +230,24 @@ def main() -> None:
         st.stop()
 
     mensagens = st.session_state.setdefault("mensagens", [])
-    exemplo = mostrar_lateral(registro, mensagens)
+    mostrar_lateral(registro, usuario_id, mensagens)
     for mensagem in mensagens:
-        st.chat_message("user").write(mensagem["pergunta"])
-        with st.chat_message("assistant"):
+        st.chat_message("user", avatar=":material/person:").write(mensagem["pergunta"])
+        with st.chat_message("assistant", avatar=":material/travel:"):
             mostrar_resposta(mensagem, config.modelo_llm, registro)
 
+    # O espaço reservado some assim que a primeira pergunta é feita
+    inicio = st.empty()
+    sugerida = None
+    if not mensagens:
+        with inicio.container():
+            sugerida = mostrar_sugestoes()
+
     digitada = (st.chat_input("Pergunte sobre a política de viagens", max_chars=500) or "").strip()
-    if pergunta := digitada or exemplo:
-        st.chat_message("user").write(pergunta)
-        with st.chat_message("assistant"), st.spinner("Consultando a política..."):
+    if pergunta := digitada or sugerida:
+        inicio.empty()
+        st.chat_message("user", avatar=":material/person:").write(pergunta)
+        with st.chat_message("assistant", avatar=":material/travel:"), st.spinner("Consultando a política..."):
             try:
                 resposta = responder(grafo, pergunta, config.modelo_llm, registro, usuario_id)
             except Exception as erro:  # rede, chave inválida, limite de gasto ou banco

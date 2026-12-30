@@ -1,8 +1,45 @@
 [server]
 showEmailPrompt = false
+enableStaticServing = true   # serve a fonte da pasta static/
 
 [browser]
 gatherUsageStats = false
 
 [client]
 toolbarMode = "viewer"      # esconde o menu de desenvolvimento
+
+# Visual inspirado na sinalização de aeroporto: preto, amarelo e letra de placa
+[theme]
+font = "Overpass, sans-serif"
+headingFont = "Overpass, sans-serif"
+baseRadius = "6px"
+buttonRadius = "6px"
+
+[[theme.fontFaces]]
+family = "Overpass"
+url = "app/static/overpass.woff2"
+weight = "100 900"
+
+[theme.light]
+primaryColor = "#1D4E68"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F0F3F5"
+textColor = "#17191C"
+borderColor = "#D3DADF"
+linkColor = "#1D4E68"
+
+[theme.light.sidebar]
+backgroundColor = "#F0F3F5"
+secondaryBackgroundColor = "#FFFFFF"
+
+[theme.dark]
+primaryColor = "#FFC72C"
+backgroundColor = "#14171A"
+secondaryBackgroundColor = "#1F2428"
+textColor = "#F1F3F4"
+borderColor = "#343B41"
+linkColor = "#FFC72C"
+
+[theme.dark.sidebar]
+backgroundColor = "#1A1E22"
+secondaryBackgroundColor = "#262C31"

@@ -58,6 +58,10 @@ class Registro:
         with self._conectar() as banco:
             return banco.execute("SELECT count(*) FROM usuarios").fetchone()[0]
 
+    def usadas_hoje(self, usuario_id: str) -> int:
+        with self._conectar() as banco:
+            return banco.execute(CONTAR_HOJE, (usuario_id,)).fetchone()[0]
+
     def reservar(self, usuario_id: str, pergunta: str) -> int | None:
         """Grava a pergunta antes de chamar o LLM. None = limite do dia atingido."""
         with self._conectar() as banco:

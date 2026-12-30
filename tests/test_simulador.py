@@ -98,6 +98,9 @@ class RegistroFalso:
     def total_pessoas(self):
         return 7
 
+    def usadas_hoje(self, usuario_id):
+        return len(self.perguntas)
+
     def reservar(self, usuario_id, pergunta):
         if len(self.perguntas) >= self.limite:
             return None
@@ -159,6 +162,14 @@ def test_web_registra_quem_entrou_pergunta_e_joia(abrir_web):
     assert registro.entradas == [("google|1", "ana@exemplo.com", "Ana")]  # uma vez, apesar das várias execuções
     [linha] = registro.perguntas.values()
     assert (linha["usuario"], linha["pergunta"], linha["avaliacao"]) == ("google|1", PERGUNTA, "positiva")
+
+
+def test_sugestao_vira_pergunta_e_sai_da_tela(abrir_web):
+    registro = RegistroFalso()
+    tela = abrir_web(registro)
+    next(b for b in tela.button if b.label == PERGUNTA).click().run()
+    assert registro.perguntas[1]["pergunta"] == PERGUNTA
+    assert PERGUNTA not in [b.label for b in tela.button]
 
 
 def test_web_no_limite_nao_chama_o_llm(abrir_web, cliente):
