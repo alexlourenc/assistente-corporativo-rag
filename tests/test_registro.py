@@ -49,6 +49,7 @@ def test_limite_vale_por_pessoa_mesmo_com_pedidos_simultaneos(registro, monkeypa
     with ThreadPoolExecutor(8) as grupo:
         aceitas = [n for n in grupo.map(lambda _: registro.reservar("a", "?"), range(8)) if n]
     assert len(aceitas) == 3
+    assert (registro.usadas_hoje("a"), registro.usadas_hoje("b")) == (3, 0)
     assert registro.reservar("b", "?")
 
 

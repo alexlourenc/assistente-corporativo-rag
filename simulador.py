@@ -18,18 +18,13 @@ from assistente.config import RAIZ, carregar_config, criar_cliente
 from assistente.grafo import criar_grafo
 from assistente.indexacao import indexar
 from assistente.registro import LIMITE_POR_PESSOA, Registro
+from assistente.sugestoes import sortear
 
 ARQUIVO_FEEDBACK = RAIZ / "data" / "feedback.csv"
 VOTOS = {1: "positiva", 0: "negativa"}  # valores devolvidos pelo componente de joia
 PROVEDORES = {"google": "Entrar com Google", "microsoft": "Entrar com Microsoft"}
 PRIVACIDADE = "https://github.com/alexlourenc/assistente-corporativo-rag/blob/main/PRIVACIDADE.md"
 CODIGO = "https://github.com/alexlourenc/assistente-corporativo-rag"
-EXEMPLOS = {
-    "Qual é o limite de reembolso para despesas com alimentação?": ":material/restaurant:",
-    "Qual é o limite da diária de hotel?": ":material/hotel:",
-    "Posso viajar de classe executiva?": ":material/flight:",
-    "Qual é o prazo para prestar contas depois da viagem?": ":material/event:",
-}
 PLACA = """
 <div class="placa">
   <i></i>
@@ -186,22 +181,33 @@ def mostrar_lateral(registro: Registro | None, usuario_id: str, mensagens: list)
             st.caption("Gravadas em data/feedback.csv")
         if st.button("Nova conversa", icon=":material/add:", width="stretch", disabled=not mensagens):
             mensagens.clear()
+            trocar_sugestoes()
             st.rerun()
         if registro:
             st.button("Sair", icon=":material/logout:", on_click=st.logout, width="stretch")
         st.caption(f"[Código do projeto]({CODIGO})  \n[Política de privacidade]({PRIVACIDADE})")
 
 
+def trocar_sugestoes() -> None:
+    st.session_state["sugestoes"] = sortear(evitar=tuple(st.session_state.get("sugestoes", ())))
+
+
 def mostrar_sugestoes() -> str | None:
     """Primeira tela do chat. Devolve a pergunta clicada, se houver."""
+    if "sugestoes" not in st.session_state:
+        trocar_sugestoes()
     st.html('<p class="chamada">O que você quer saber sobre a viagem?</p>')
+    escolhida = None
     with st.container(key="sugestoes"):
-        colunas = st.columns(2)
-        cliques = [
-            colunas[i % 2].button(pergunta, icon=icone, width="stretch")
-            for i, (pergunta, icone) in enumerate(EXEMPLOS.items())
-        ]
-    return next((pergunta for pergunta, clicou in zip(EXEMPLOS, cliques) if clicou), None)
+        itens = list(st.session_state["sugestoes"].items())
+        for linha in (itens[:2], itens[2:]):
+            for coluna, (pergunta, icone) in zip(st.columns(2), linha):
+                # O escape evita que dois "R$" virem fórmula matemática
+                if coluna.button(pergunta.replace("$", "\\$"), icon=icone, width="stretch"):
+                    escolhida = pergunta
+    st.button("Outras perguntas", icon=":material/shuffle:", on_click=trocar_sugestoes, type="tertiary")
+    st.caption("Algumas não têm resposta na política, de propósito: nesses casos, o assistente deve avisar.")
+    return escolhida
 
 
 def responder(grafo, pergunta: str, modelo: str, registro: Registro | None, usuario_id: str) -> dict | None:

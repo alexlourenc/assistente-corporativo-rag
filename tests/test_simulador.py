@@ -8,6 +8,7 @@ from assistente import feedback, grafo
 from assistente import registro as modulo_registro
 from assistente.config import RAIZ
 from assistente.geracao import RespostaLLM
+from assistente.sugestoes import DESAFIOS, RESPONDIDAS
 
 PERGUNTA = "Qual é o limite de reembolso para despesas com alimentação?"
 
@@ -164,12 +165,27 @@ def test_web_registra_quem_entrou_pergunta_e_joia(abrir_web):
     assert (linha["usuario"], linha["pergunta"], linha["avaliacao"]) == ("google|1", PERGUNTA, "positiva")
 
 
+def sugestoes_na_tela(tela):
+    return [b for b in tela.button if b.label.replace("\\$", "$") in RESPONDIDAS | DESAFIOS]
+
+
 def test_sugestao_vira_pergunta_e_sai_da_tela(abrir_web):
     registro = RegistroFalso()
     tela = abrir_web(registro)
-    next(b for b in tela.button if b.label == PERGUNTA).click().run()
-    assert registro.perguntas[1]["pergunta"] == PERGUNTA
-    assert PERGUNTA not in [b.label for b in tela.button]
+    botao = sugestoes_na_tela(tela)[0]
+    esperada = botao.label.replace("\\$", "$")
+    botao.click().run()
+    assert registro.perguntas[1]["pergunta"] == esperada
+    assert not sugestoes_na_tela(tela)
+
+
+def test_outras_perguntas_troca_todas(abrir_web):
+    tela = abrir_web(RegistroFalso())
+    antes = {b.label for b in sugestoes_na_tela(tela)}
+    next(b for b in tela.button if b.label == "Outras perguntas").click().run()
+    depois = {b.label for b in sugestoes_na_tela(tela)}
+    assert len(antes) == len(depois) == 4
+    assert not antes & depois
 
 
 def test_web_no_limite_nao_chama_o_llm(abrir_web, cliente):

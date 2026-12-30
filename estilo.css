@@ -14,7 +14,7 @@
 .apoio { font-size: 1.05rem; line-height: 1.55; opacity: .85; max-width: 46ch; margin: 0; }
 
 /* Sugestões: botões altos, com o texto à esquerda */
-.st-key-sugestoes button { justify-content: flex-start; text-align: left; min-height: 4.75rem; padding: .75rem 1rem; }
+.st-key-sugestoes button { justify-content: flex-start; text-align: left; min-height: 5.5rem; padding: .75rem 1rem; }
 .st-key-sugestoes button > div { justify-content: flex-start; }
 .st-key-sugestoes button * { white-space: normal; text-align: left; }
 

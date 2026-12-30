@@ -79,10 +79,12 @@ O **estado** é um dicionário que passa por todos os nós. Cada nó lê o que p
 │   ├── geracao.py           # prompt e chamada ao LLM
 │   ├── grafo.py             # nós e caminhos do LangGraph
 │   ├── feedback.py          # uso local: registro do 👍/👎 em CSV
+│   ├── sugestoes.py         # perguntas prontas, sorteadas na tela inicial
 │   ├── registro.py          # versão web: acessos, perguntas e limites no PostgreSQL
 │   └── __main__.py          # linha de comando
 ├── simulador.py             # tela de chat em Streamlit
 ├── PRIVACIDADE.md           # dados registrados pela versão web
+├── estilo.css, static/      # visual da tela e fonte Overpass
 ├── simulador.bat            # prepara o ambiente e abre o simulador no Windows
 ├── avaliacao/               # perguntas de teste e gerador das evidências
 ├── reports/evidencias.md    # pergunta, chunks recuperados e resposta
@@ -122,6 +124,8 @@ streamlit run simulador.py --server.address localhost
 No Windows, o arquivo `simulador.bat` prepara o ambiente, indexa se for preciso e abre a tela.
 
 O simulador é um extra ao enunciado: um chat que mostra a resposta, as fontes consultadas e os botões 👍/👎. No 👎, é possível escrever o que estava errado. Cada avaliação vai para `data/feedback.csv` com a pergunta, a resposta e as fontes, e um voto novo substitui o anterior.
+
+A tela inicial sorteia quatro perguntas prontas: três que a política responde e uma que ela não responde ou que tenta burlar as regras, para mostrar também como o assistente recusa.
 
 O feedback **não altera o assistente sozinho**. Ele mostra a quem mantém o projeto quais respostas revisar, e uma pergunta mal avaliada pode entrar na lista de `avaliacao/perguntas.json`.
 
