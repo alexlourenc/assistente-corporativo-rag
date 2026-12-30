@@ -13,7 +13,7 @@ if not exist data\chroma\chroma.sqlite3 (
 )
 echo.
 echo O simulador vai abrir no navegador. Para encerrar, feche esta janela.
-.venv\Scripts\python.exe -m streamlit run simulador.py
+.venv\Scripts\python.exe -m streamlit run simulador.py --server.address localhost
 pause
 exit /b 0
 :erro

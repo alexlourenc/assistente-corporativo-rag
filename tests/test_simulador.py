@@ -5,6 +5,7 @@ from streamlit.testing.v1 import AppTest
 
 from assistente import config as modulo_config
 from assistente import feedback, grafo
+from assistente import registro as modulo_registro
 from assistente.config import RAIZ
 from assistente.geracao import RespostaLLM
 
@@ -79,3 +80,89 @@ def test_sem_chave_mostra_o_que_fazer(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "")
     tela = AppTest.from_file(str(RAIZ / "simulador.py"), default_timeout=30).run()
     assert "OPENAI_API_KEY" in tela.error[0].value
+
+
+# ---------- versão web ----------
+class Usuario(dict):
+    is_logged_in = True
+    to_dict = dict.copy
+
+
+class RegistroFalso:
+    def __init__(self, limite=20):
+        self.limite, self.entradas, self.perguntas = limite, [], {}
+
+    def entrar(self, *dados):
+        self.entradas.append(dados)
+
+    def total_pessoas(self):
+        return 7
+
+    def reservar(self, usuario_id, pergunta):
+        if len(self.perguntas) >= self.limite:
+            return None
+        self.perguntas[len(self.perguntas) + 1] = {"usuario": usuario_id, "pergunta": pergunta}
+        return len(self.perguntas)
+
+    def concluir(self, id_pergunta, resposta, *_):
+        self.perguntas[id_pergunta]["resposta"] = resposta
+
+    def avaliar(self, id_pergunta, avaliacao, comentario):
+        self.perguntas[id_pergunta]["avaliacao"] = avaliacao
+
+
+SEGREDOS = {"DATABASE_URL": "postgres://teste", "auth": {"google": {}, "microsoft": {}}}
+CONTA = Usuario(iss="google", sub="1", email="ana@exemplo.com", name="Ana")
+
+
+@pytest.fixture
+def abrir_web(monkeypatch, config, cliente, colecao):
+    def abrir(registro, usuario=CONTA, segredos=SEGREDOS):
+        monkeypatch.setattr(st, "user", usuario)
+        monkeypatch.setattr(modulo_registro, "Registro", lambda _: registro)
+        tela = AppTest.from_file(str(RAIZ / "simulador.py"), default_timeout=30)
+        for nome, valor in segredos.items():
+            tela.secrets[nome] = valor
+        return tela.run()
+
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    monkeypatch.setattr(modulo_config, "carregar_config", lambda: config)
+    monkeypatch.setattr(modulo_config, "criar_cliente", lambda: cliente)
+    yield abrir
+    st.cache_resource.clear()
+    st.cache_data.clear()
+
+
+def test_web_sem_login_nao_mostra_o_chat(abrir_web):
+    visitante = Usuario()
+    visitante.is_logged_in = False
+    tela = abrir_web(RegistroFalso(), visitante)
+    assert [b.label for b in tela.button] == ["Entrar com Google", "Entrar com Microsoft"]
+    assert not tela.chat_input
+
+
+@pytest.mark.parametrize("falta", ["DATABASE_URL", "auth"])
+def test_web_com_configuracao_incompleta_fica_bloqueada(abrir_web, falta):
+    tela = abrir_web(RegistroFalso(), segredos={k: v for k, v in SEGREDOS.items() if k != falta})
+    assert "incompleta" in tela.error[0].value
+    assert not tela.chat_input
+
+
+def test_web_registra_quem_entrou_pergunta_e_joia(abrir_web):
+    registro = RegistroFalso()
+    tela = abrir_web(registro)
+    assert tela.metric[0].value == "7"
+    tela.chat_input[0].set_value(PERGUNTA).run()
+    tela.feedback[0].set_value(1).run()
+    assert not tela.exception
+    assert registro.entradas == [("google|1", "ana@exemplo.com", "Ana")]  # uma vez, apesar das várias execuções
+    [linha] = registro.perguntas.values()
+    assert (linha["usuario"], linha["pergunta"], linha["avaliacao"]) == ("google|1", PERGUNTA, "positiva")
+
+
+def test_web_no_limite_nao_chama_o_llm(abrir_web, cliente):
+    tela = abrir_web(RegistroFalso(limite=0))
+    tela.chat_input[0].set_value(PERGUNTA).run()
+    assert "limite" in tela.warning[0].value
+    assert cliente.pedidos == []
