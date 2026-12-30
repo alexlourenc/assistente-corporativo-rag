@@ -214,7 +214,7 @@ def mostrar_metricas(registro: Registro) -> None:
             ("Perguntas", milhar(resumo["perguntas"])),
             ("Respondidas", milhar(resumo["respondidas"])),
             ("Sem resposta na política", milhar(resumo["recusadas"])),
-            ("Avaliações", f"👍 {resumo['positivas']}  👎 {resumo['negativas']}"),
+            ("Avaliações positivas", f"{resumo['positivas']} de {resumo['positivas'] + resumo['negativas']}"),
         ],
         [
             ("Tokens de entrada", milhar(resumo["tokens_entrada"])),
