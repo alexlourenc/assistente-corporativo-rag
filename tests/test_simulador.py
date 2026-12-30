@@ -111,6 +111,10 @@ class RegistroFalso:
     def concluir(self, id_pergunta, resposta, *_):
         self.perguntas[id_pergunta]["resposta"] = resposta
 
+    def resumo(self):
+        return dict(perguntas=12, respondidas=9, recusadas=3, positivas=2, negativas=0, medidas=1,
+                    tokens_embedding=10, tokens_entrada=1700, tokens_saida=60, ms_medio=2300)
+
     def avaliar(self, id_pergunta, avaliacao, comentario):
         self.perguntas[id_pergunta]["avaliacao"] = avaliacao
 
@@ -186,6 +190,27 @@ def test_outras_perguntas_troca_todas(abrir_web):
     depois = {b.label for b in sugestoes_na_tela(tela)}
     assert len(antes) == len(depois) == 4
     assert not antes & depois
+
+
+def test_bastidores_mostram_todos_os_trechos_e_os_tokens(abrir_web, config):
+    tela = abrir_web(RegistroFalso())
+    tela.chat_input[0].set_value(PERGUNTA).run()
+    tabela = tela.dataframe[0].value
+    assert len(tabela) == 15
+    assert tabela["Distância"].is_monotonic_increasing
+    assert list(tabela["Situação"][: config.top_k]).count("Fora") == 0
+    assert set(tabela["Situação"][config.top_k :]) == {"Fora"}
+    assert "Usado na resposta" in set(tabela["Situação"])
+    assert {m.label: m.value for m in tela.metric if "okens" in m.label} == {
+        "Tokens de entrada": "700", "Tokens de saída": "60", "Total de tokens": "770"
+    }
+
+
+def test_painel_de_metricas(abrir_web):
+    tela = abrir_web(RegistroFalso())
+    next(b for b in tela.button if b.label == "Métricas de uso").click().run()
+    assert not tela.exception
+    assert {"Perguntas", "Tempo médio"} <= {m.label for m in tela.metric}
 
 
 def test_web_no_limite_nao_chama_o_llm(abrir_web, cliente):

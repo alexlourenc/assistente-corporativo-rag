@@ -1,6 +1,8 @@
 """Indexação: chunks → embeddings → banco vetorial."""
 from __future__ import annotations
 
+from collections import Counter
+
 import chromadb
 from chromadb.config import Settings
 
@@ -10,9 +12,11 @@ from .documentos import ler_chunks
 COLECAO = "politica_viagens"
 
 
-def gerar_embeddings(cliente, modelo: str, textos: list[str]) -> list[list[float]]:
+def gerar_embeddings(cliente, modelo: str, textos: list[str], uso: Counter | None = None) -> list[list[float]]:
     """Transforma cada texto em um vetor. Usada na indexação e também na pergunta."""
     resposta = cliente.embeddings.create(model=modelo, input=textos)
+    if uso is not None:
+        uso["tokens_embedding"] += resposta.usage.total_tokens
     return [item.embedding for item in resposta.data]
 
 

@@ -21,6 +21,9 @@ def registro():
     return registro
 
 
+MEDIDAS = {"tokens_embedding": 10, "tokens_entrada": 700, "tokens_saida": 60, "ms_busca": 300, "ms_geracao": 1700}
+
+
 def consultar(sql):
     with psycopg.connect(URL) as banco:
         return banco.execute(sql).fetchall()
@@ -35,12 +38,22 @@ def test_mesma_pessoa_conta_uma_vez(registro):
 
 def test_guarda_resposta_e_troca_de_voto(registro):
     numero = registro.reservar("a", "Qual o limite?")
-    registro.concluir(numero, "R$ 120,00", True, ["006"], "modelo")
+    registro.concluir(numero, "R$ 120,00", True, ["006"], "modelo", MEDIDAS)
     registro.avaliar(numero, "negativa", "faltou a exceção")
     registro.avaliar(numero, "positiva", "")
     assert consultar("SELECT resposta, fontes, avaliacao, comentario FROM perguntas") == [
         ("R$ 120,00", ["006"], "positiva", None)
     ]
+
+
+def test_resumo_convive_com_perguntas_sem_medicao(registro):
+    registro.reservar("a", "pergunta antiga")
+    numero = registro.reservar("a", "Qual o limite?")
+    registro.concluir(numero, "R$ 120,00", True, ["006"], "modelo", MEDIDAS)
+    registro.avaliar(numero, "positiva", "")
+    resumo = Registro(URL).resumo()  # abrir de novo não pode falhar com as colunas já criadas
+    assert (resumo["perguntas"], resumo["respondidas"], resumo["medidas"], resumo["positivas"]) == (2, 1, 1, 1)
+    assert (resumo["tokens_entrada"], resumo["ms_medio"]) == (700, 2000)
 
 
 def test_limite_vale_por_pessoa_mesmo_com_pedidos_simultaneos(registro, monkeypatch):

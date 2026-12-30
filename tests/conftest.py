@@ -33,11 +33,13 @@ class ClienteFalso:
         self.responses = SimpleNamespace(parse=self._parse)
 
     def _embeddings(self, model, input):
-        return SimpleNamespace(data=[SimpleNamespace(embedding=vetor(t)) for t in input])
+        return SimpleNamespace(data=[SimpleNamespace(embedding=vetor(t)) for t in input], usage=SimpleNamespace(total_tokens=10))
 
     def _parse(self, **pedido):
         self.pedidos.append(pedido)
-        return SimpleNamespace(output_parsed=self.saida)
+        return SimpleNamespace(
+            output_parsed=self.saida, usage=SimpleNamespace(input_tokens=700, output_tokens=60)
+        )
 
 
 @pytest.fixture

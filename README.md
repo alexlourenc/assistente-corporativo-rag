@@ -39,8 +39,8 @@ flowchart LR
 
 | Nó | O que faz | Escreve no estado |
 |---|---|---|
-| `retrieve` | Gera o embedding da pergunta e busca os K trechos mais próximos | `chunks` |
-| `generate` | Envia pergunta e trechos ao LLM, que responde em formato fixo | `rascunho` |
+| `retrieve` | Gera o embedding da pergunta, ordena os trechos pela distância e separa os K primeiros | `ranking`, `chunks`, `medidas` |
+| `generate` | Envia pergunta e trechos ao LLM, que responde em formato fixo | `rascunho`, `medidas` |
 | `verify` | Só aprova a resposta se ela cita trechos realmente recuperados | `resposta`, `fontes`, `encontrou` |
 | `sem_informacao` | Devolve o aviso padrão, sem texto escrito pelo LLM | `resposta`, `fontes`, `encontrou` |
 
@@ -126,6 +126,14 @@ No Windows, o arquivo `simulador.bat` prepara o ambiente, indexa se for preciso 
 O simulador é um extra ao enunciado: um chat que mostra a resposta, as fontes consultadas e os botões 👍/👎. No 👎, é possível escrever o que estava errado. Cada avaliação vai para `data/feedback.csv` com a pergunta, a resposta e as fontes, e um voto novo substitui o anterior.
 
 A tela inicial sorteia quatro perguntas prontas: três que a política responde e uma que ela não responde ou que tenta burlar as regras, para mostrar também como o assistente recusa.
+
+Cada resposta tem a parte **Como a busca foi feita**, que mostra:
+
+- os nós do LangGraph por onde a pergunta passou e o motivo;
+- os 15 trechos em ordem, com distância e similaridade, e quais foram lidos pelo modelo e usados na resposta;
+- tokens de entrada, de saída e no total, e o tempo da busca e da geração.
+
+Na versão web, o botão **Métricas de uso** soma tudo isso para todas as pessoas, sem identificar ninguém.
 
 O feedback **não altera o assistente sozinho**. Ele mostra a quem mantém o projeto quais respostas revisar, e uma pergunta mal avaliada pode entrar na lista de `avaliacao/perguntas.json`.
 

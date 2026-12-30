@@ -1,6 +1,7 @@
 """Recuperação: encontra os chunks mais parecidos com a pergunta."""
 from __future__ import annotations
 
+from collections import Counter
 from typing import TypedDict
 
 from .config import Config
@@ -26,9 +27,11 @@ def abrir_colecao(config: Config):
     return colecao
 
 
-def buscar(config: Config, cliente, colecao, pergunta: str, top_k: int | None = None) -> list[ChunkRecuperado]:
+def buscar(
+    config: Config, cliente, colecao, pergunta: str, top_k: int | None = None, uso: Counter | None = None
+) -> list[ChunkRecuperado]:
     """Busca semântica. Similaridade = 1 - distância do cosseno: quanto maior, mais parecido."""
-    vetor = gerar_embeddings(cliente, config.modelo_embedding, [pergunta])
+    vetor = gerar_embeddings(cliente, config.modelo_embedding, [pergunta], uso)
     achados = colecao.query(
         query_embeddings=vetor,
         n_results=min(top_k or config.top_k, colecao.count()),

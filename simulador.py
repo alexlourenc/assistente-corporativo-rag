@@ -14,7 +14,7 @@ from uuid import uuid4
 import streamlit as st
 
 from assistente import feedback
-from assistente.config import RAIZ, carregar_config, criar_cliente
+from assistente.config import RAIZ, Config, carregar_config, criar_cliente
 from assistente.grafo import criar_grafo
 from assistente.indexacao import indexar
 from assistente.registro import LIMITE_POR_PESSOA, Registro
@@ -139,7 +139,102 @@ def salvar_voto(mensagem: dict, modelo: str, registro: Registro | None) -> None:
         mensagem["erro_voto"] = "O voto não foi salvo. Tente de novo em instantes."
 
 
-def mostrar_resposta(mensagem: dict, modelo: str, registro: Registro | None) -> None:
+def milhar(numero: int) -> str:
+    return f"{numero:,}".replace(",", ".")
+
+
+def segundos(ms: int) -> str:
+    return f"{ms / 1000:.1f} s".replace(".", ",")
+
+
+def descrever_caminho(mensagem: dict, config: Config) -> str:
+    """Conta em palavras por quais nós do grafo a pergunta passou."""
+    melhor = f"{mensagem['ranking'][0]['similaridade']:.2f}".replace(".", ",")
+    minimo = f"{config.similaridade_minima:.2f}".replace(".", ",")
+    if "rascunho" not in mensagem:
+        return (
+            f"`retrieve` → `sem_informacao`. O trecho mais parecido teve similaridade {melhor}, abaixo do mínimo de "
+            f"{minimo}, e o modelo nem foi chamado."
+        )
+    caminho = f"`retrieve` → `generate` → `verify`. O trecho mais parecido teve similaridade {melhor} (mínimo: {minimo})"
+    if mensagem["encontrou"]:
+        return f"{caminho}, e a resposta passou na conferência das fontes."
+    return f"{caminho}, mas os trechos não respondem à pergunta. Por isso saiu o aviso padrão."
+
+
+def mostrar_bastidores(mensagem: dict, config: Config) -> None:
+    medidas = mensagem["medidas"]
+    with st.expander("Como a busca foi feita", icon=":material/manage_search:"):
+        st.markdown(descrever_caminho(mensagem, config))
+        st.dataframe(
+            [
+                {
+                    "#": posicao,
+                    "Trecho": f"{c['id']} {acentuar(c['titulo'])}",
+                    "Distância": 1 - c["similaridade"],
+                    "Similaridade": max(c["similaridade"], 0),
+                    "Situação": (
+                        "Usado na resposta" if c["id"] in mensagem["fontes"]
+                        else "Lido pelo modelo" if posicao <= config.top_k and "rascunho" in mensagem
+                        else "Fora"
+                    ),
+                }
+                for posicao, c in enumerate(mensagem["ranking"], start=1)
+            ],
+            hide_index=True,
+            height="content",
+            column_config={
+                "#": st.column_config.NumberColumn(width=40),
+                "Distância": st.column_config.NumberColumn(format="%.3f", width="small"),
+                "Similaridade": st.column_config.ProgressColumn(format="%.3f", min_value=0, max_value=1),
+            },
+        )
+        st.caption(
+            "A pergunta e os trechos viram vetores, listas de números que representam o significado. A distância do "
+            "cosseno compara os dois: quanto menor, mais parecido. Similaridade = 1 − distância. "
+            f"Só os {config.top_k} primeiros vão para o modelo, que escolhe quais usar."
+        )
+        entrada, saida, total, tempo = st.columns(4)
+        entrada.metric("Tokens de entrada", milhar(medidas["tokens_entrada"]))
+        saida.metric("Tokens de saída", milhar(medidas["tokens_saida"]))
+        total.metric("Total de tokens", milhar(sum(medidas[m] for m in medidas if m.startswith("tokens"))))
+        tempo.metric("Tempo", segundos(medidas["ms_busca"] + medidas["ms_geracao"]))
+        st.caption(
+            f"O total inclui {medidas['tokens_embedding']} tokens para transformar a pergunta em vetor. "
+            f"Busca: {segundos(medidas['ms_busca'])}. Geração: {segundos(medidas['ms_geracao'])}. "
+            f"Modelos: {config.modelo_llm} e {config.modelo_embedding}."
+        )
+
+
+@st.dialog("Métricas de uso", width="large")
+def mostrar_metricas(registro: Registro) -> None:
+    resumo = registro.resumo()
+    linhas = [
+        [
+            ("Perguntas", milhar(resumo["perguntas"])),
+            ("Respondidas", milhar(resumo["respondidas"])),
+            ("Sem resposta na política", milhar(resumo["recusadas"])),
+            ("Avaliações", f"👍 {resumo['positivas']}  👎 {resumo['negativas']}"),
+        ],
+        [
+            ("Tokens de entrada", milhar(resumo["tokens_entrada"])),
+            ("Tokens de saída", milhar(resumo["tokens_saida"])),
+            ("Tokens de embedding", milhar(resumo["tokens_embedding"])),
+            ("Tempo médio", segundos(resumo["ms_medio"])),
+        ],
+    ]
+    for linha in linhas:
+        for coluna, (nome, valor) in zip(st.columns(4), linha):
+            coluna.metric(nome, valor)
+    st.caption(
+        f"Soma de todas as pessoas, sem identificar ninguém. Tokens e tempo foram medidos em {resumo['medidas']} de "
+        f"{resumo['perguntas']} perguntas: a medição começou depois das primeiras."
+        if resumo["medidas"] < resumo["perguntas"]
+        else "Soma de todas as pessoas, sem identificar ninguém."
+    )
+
+
+def mostrar_resposta(mensagem: dict, config: Config, registro: Registro | None) -> None:
     # Sem o escape, dois "R$" na mesma frase viram fórmula matemática
     st.markdown(mensagem["resposta"].replace("$", "\\$"))
     usados = [c for c in mensagem["chunks"] if c["id"] in mensagem["fontes"]]
@@ -149,9 +244,9 @@ def mostrar_resposta(mensagem: dict, modelo: str, registro: Registro | None) -> 
             for chunk in usados:
                 st.markdown(f"**{acentuar(chunk['titulo'])}** (trecho {chunk['id']})")
                 st.text(chunk["texto"])
-                st.caption(f"Similaridade com a pergunta: {chunk['similaridade']:.2f}".replace(".", ","))
+    mostrar_bastidores(mensagem, config)
 
-    id_resposta, argumentos = mensagem["id"], (mensagem, modelo, registro)
+    id_resposta, argumentos = mensagem["id"], (mensagem, config.modelo_llm, registro)
     voto = st.feedback("thumbs", key=f"voto_{id_resposta}", on_change=salvar_voto, args=argumentos)
     if voto == 0:
         st.text_input(
@@ -184,6 +279,8 @@ def mostrar_lateral(registro: Registro | None, usuario_id: str, mensagens: list)
             trocar_sugestoes()
             st.rerun()
         if registro:
+            if st.button("Métricas de uso", icon=":material/monitoring:", width="stretch"):
+                mostrar_metricas(registro)
             st.button("Sair", icon=":material/logout:", on_click=st.logout, width="stretch")
         st.caption(f"[Código do projeto]({CODIGO})  \n[Política de privacidade]({PRIVACIDADE})")
 
@@ -218,7 +315,7 @@ def responder(grafo, pergunta: str, modelo: str, registro: Registro | None, usua
     if id_pergunta is None:
         return None
     estado = grafo.invoke({"pergunta": pergunta})
-    registro.concluir(id_pergunta, estado["resposta"], estado["encontrou"], estado["fontes"], modelo)
+    registro.concluir(id_pergunta, estado["resposta"], estado["encontrou"], estado["fontes"], modelo, estado["medidas"])
     return {**estado, "id": id_pergunta}
 
 
@@ -240,7 +337,7 @@ def main() -> None:
     for mensagem in mensagens:
         st.chat_message("user", avatar=":material/person:").write(mensagem["pergunta"])
         with st.chat_message("assistant", avatar=":material/travel:"):
-            mostrar_resposta(mensagem, config.modelo_llm, registro)
+            mostrar_resposta(mensagem, config, registro)
 
     # O espaço reservado some assim que a primeira pergunta é feita
     inicio = st.empty()

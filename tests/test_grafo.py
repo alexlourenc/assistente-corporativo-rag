@@ -39,3 +39,10 @@ def test_pergunta_distante_nem_chama_o_llm(config, cliente, colecao):
     estado = responder(replace(config, similaridade_minima=0.99), cliente, colecao)
     assert estado["resposta"] == SEM_INFORMACAO
     assert cliente.pedidos == []
+    assert estado["medidas"]["tokens_entrada"] == 0
+
+
+def test_medidas_somam_busca_e_geracao(config, cliente, colecao):
+    estado = responder(config, cliente, colecao)
+    assert [estado["medidas"][m] for m in ("tokens_embedding", "tokens_entrada", "tokens_saida")] == [10, 700, 60]
+    assert estado["chunks"] == estado["ranking"][: config.top_k]

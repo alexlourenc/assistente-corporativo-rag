@@ -1,6 +1,8 @@
 """Geração: monta o contexto e pede ao LLM uma resposta fundamentada."""
 from __future__ import annotations
 
+from collections import Counter
+
 from pydantic import BaseModel, Field
 
 from .config import Config
@@ -34,7 +36,9 @@ def montar_contexto(chunks: list[ChunkRecuperado]) -> str:
     return "\n\n".join(f'<trecho id="{c["id"]}" titulo="{c["titulo"]}">\n{c["texto"]}\n</trecho>' for c in chunks)
 
 
-def gerar(config: Config, cliente, pergunta: str, chunks: list[ChunkRecuperado]) -> RespostaLLM:
+def gerar(
+    config: Config, cliente, pergunta: str, chunks: list[ChunkRecuperado], uso: Counter | None = None
+) -> RespostaLLM:
     resposta = cliente.responses.parse(
         model=config.modelo_llm,
         reasoning={"effort": config.esforco_raciocinio},
@@ -43,6 +47,9 @@ def gerar(config: Config, cliente, pergunta: str, chunks: list[ChunkRecuperado])
         text_format=RespostaLLM,
         store=False,  # não guarda a conversa no provedor
     )
+    if uso is not None:
+        uso["tokens_entrada"] += resposta.usage.input_tokens
+        uso["tokens_saida"] += resposta.usage.output_tokens
     if resposta.output_parsed is None:
         raise RuntimeError("O modelo não devolveu uma resposta no formato esperado")
     return resposta.output_parsed

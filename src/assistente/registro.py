@@ -5,6 +5,7 @@ import psycopg
 
 LIMITE_POR_PESSOA = 20   # perguntas por dia
 LIMITE_TOTAL = 200       # perguntas por dia, somando todos
+MEDIDAS = ("tokens_embedding", "tokens_entrada", "tokens_saida", "ms_busca", "ms_geracao")
 
 TABELAS = """
 CREATE TABLE IF NOT EXISTS usuarios (
@@ -29,6 +30,16 @@ CREATE TABLE IF NOT EXISTS perguntas (
 );
 """
 
+# Colunas que vieram depois: bancos já criados também recebem
+METRICAS = """
+ALTER TABLE perguntas
+    ADD COLUMN IF NOT EXISTS tokens_embedding integer,
+    ADD COLUMN IF NOT EXISTS tokens_entrada integer,
+    ADD COLUMN IF NOT EXISTS tokens_saida integer,
+    ADD COLUMN IF NOT EXISTS ms_busca integer,
+    ADD COLUMN IF NOT EXISTS ms_geracao integer
+"""
+
 # O dia vira à meia-noite de Brasília, e não à do servidor
 CONTAR_HOJE = """
 SELECT count(*) FILTER (WHERE usuario_id = %s), count(*) FROM perguntas
@@ -41,6 +52,7 @@ class Registro:
         self.url = url
         with self._conectar() as banco:
             banco.execute(TABELAS)
+            banco.execute(METRICAS)
 
     def _conectar(self):
         return psycopg.connect(self.url, connect_timeout=15)
@@ -74,11 +86,14 @@ class Registro:
                 "INSERT INTO perguntas (usuario_id, pergunta) VALUES (%s, %s) RETURNING id", (usuario_id, pergunta)
             ).fetchone()[0]
 
-    def concluir(self, id_pergunta: int, resposta: str, encontrou: bool, fontes: list[str], modelo: str) -> None:
+    def concluir(
+        self, id_pergunta: int, resposta: str, encontrou: bool, fontes: list[str], modelo: str, medidas: dict
+    ) -> None:
         with self._conectar() as banco:
             banco.execute(
-                "UPDATE perguntas SET resposta = %s, encontrou = %s, fontes = %s, modelo = %s WHERE id = %s",
-                (resposta, encontrou, fontes, modelo, id_pergunta),
+                """UPDATE perguntas SET resposta = %s, encontrou = %s, fontes = %s, modelo = %s, tokens_embedding = %s,
+                       tokens_entrada = %s, tokens_saida = %s, ms_busca = %s, ms_geracao = %s WHERE id = %s""",
+                (resposta, encontrou, fontes, modelo, *(medidas[m] for m in MEDIDAS), id_pergunta),
             )
 
     def avaliar(self, id_pergunta: int, avaliacao: str | None, comentario: str) -> None:
@@ -87,3 +102,21 @@ class Registro:
                 "UPDATE perguntas SET avaliacao = %s, comentario = %s WHERE id = %s",
                 (avaliacao, comentario or None, id_pergunta),
             )
+
+    def resumo(self) -> dict:
+        """Totais de uso, sem nenhum dado que identifique alguém."""
+        with self._conectar() as banco:
+            cursor = banco.execute(
+                """SELECT count(*) AS perguntas,
+                          count(*) FILTER (WHERE encontrou) AS respondidas,
+                          count(*) FILTER (WHERE NOT encontrou) AS recusadas,
+                          count(*) FILTER (WHERE avaliacao = 'positiva') AS positivas,
+                          count(*) FILTER (WHERE avaliacao = 'negativa') AS negativas,
+                          count(tokens_entrada) AS medidas,
+                          coalesce(sum(tokens_embedding), 0) AS tokens_embedding,
+                          coalesce(sum(tokens_entrada), 0) AS tokens_entrada,
+                          coalesce(sum(tokens_saida), 0) AS tokens_saida,
+                          coalesce(avg(ms_busca + ms_geracao), 0)::integer AS ms_medio
+                   FROM perguntas"""
+            )
+            return dict(zip([coluna.name for coluna in cursor.description], cursor.fetchone()))

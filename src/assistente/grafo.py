@@ -7,6 +7,8 @@ Cada nó recebe o estado, faz uma única tarefa e devolve só os campos que alte
 """
 from __future__ import annotations
 
+from collections import Counter
+from time import perf_counter
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -23,19 +25,24 @@ SEM_INFORMACAO = (
 
 class Estado(TypedDict, total=False):
     pergunta: str
-    chunks: list[ChunkRecuperado]  # preenchido por retrieve
+    ranking: list[ChunkRecuperado]  # preenchido por retrieve: todos os chunks, do mais ao menos parecido
+    chunks: list[ChunkRecuperado]  # preenchido por retrieve: só os K primeiros, que vão para o LLM
     rascunho: RespostaLLM          # preenchido por generate
     resposta: str                  # preenchido por verify ou sem_informacao
     fontes: list[str]
     encontrou: bool
+    medidas: Counter               # tokens e tempos, somados por retrieve e generate
 
 
 def criar_grafo(config: Config, cliente, colecao=None):
     colecao = colecao if colecao is not None else abrir_colecao(config)
 
     def retrieve(estado: Estado) -> Estado:
-        """Busca os chunks mais parecidos com a pergunta."""
-        return {"chunks": buscar(config, cliente, colecao, estado["pergunta"])}
+        """Ordena os chunks pela proximidade com a pergunta e separa os K primeiros."""
+        inicio, medidas = perf_counter(), Counter()
+        ranking = buscar(config, cliente, colecao, estado["pergunta"], top_k=colecao.count(), uso=medidas)
+        medidas["ms_busca"] = round((perf_counter() - inicio) * 1000)
+        return {"ranking": ranking, "chunks": ranking[: config.top_k], "medidas": medidas}
 
     def ha_trecho_parecido(estado: Estado) -> str:
         """Se nem o melhor chunk é parecido, nem vale chamar o LLM."""
@@ -44,7 +51,10 @@ def criar_grafo(config: Config, cliente, colecao=None):
 
     def generate(estado: Estado) -> Estado:
         """Pede ao LLM uma resposta baseada só nos chunks recuperados."""
-        return {"rascunho": gerar(config, cliente, estado["pergunta"], estado["chunks"])}
+        inicio, medidas = perf_counter(), Counter(estado["medidas"])
+        rascunho = gerar(config, cliente, estado["pergunta"], estado["chunks"], uso=medidas)
+        medidas["ms_geracao"] = round((perf_counter() - inicio) * 1000)
+        return {"rascunho": rascunho, "medidas": medidas}
 
     def verify(estado: Estado) -> Estado:
         """Só aprova respostas que citam chunks realmente recuperados."""
