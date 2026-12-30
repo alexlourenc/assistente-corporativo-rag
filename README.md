@@ -4,6 +4,8 @@ Assistente que responde dúvidas sobre a política de viagens e reembolsos de um
 
 Desafio 2 da trilha **Fast Track - IA, Turma 1** ([enunciado](https://github.com/LucasKiraly/fast-track-ia-t1/tree/main/desafios/assistente-corporativo)). Autor: Alex Lourenço.
 
+**Experimente:** https://assistente-viagens-alex.streamlit.app (entrada com conta Google; se o app estiver dormindo, clique para acordar e aguarde cerca de um minuto).
+
 ## 1. Entendimento do problema
 
 **O que é RAG.** *Retrieval-Augmented Generation* é buscar trechos relevantes em uma base de documentos e entregá-los ao modelo de linguagem junto com a pergunta. O modelo deixa de responder de memória e passa a responder com base no que recebeu.
@@ -80,6 +82,7 @@ O **estado** é um dicionário que passa por todos os nós. Cada nó lê o que p
 │   ├── registro.py          # versão web: acessos, perguntas e limites no PostgreSQL
 │   └── __main__.py          # linha de comando
 ├── simulador.py             # tela de chat em Streamlit
+├── PRIVACIDADE.md           # dados registrados pela versão web
 ├── simulador.bat            # prepara o ambiente e abre o simulador no Windows
 ├── avaliacao/               # perguntas de teste e gerador das evidências
 ├── reports/evidencias.md    # pergunta, chunks recuperados e resposta
@@ -124,7 +127,7 @@ O feedback **não altera o assistente sozinho**. Ele mostra a quem mantém o pro
 
 ### Versão web
 
-O mesmo `simulador.py` passa a exigir login quando encontra os segredos do servidor. O modelo está em `.streamlit/secrets.toml.example`. Se faltar o login ou o banco, a tela fica bloqueada, para ninguém usar a API sem identificação.
+Está em https://assistente-viagens-alex.streamlit.app, no Streamlit Community Cloud, com o banco no Neon. O mesmo `simulador.py` passa a exigir login quando encontra os segredos do servidor. O modelo está em `.streamlit/secrets.toml.example`. Se faltar o login ou o banco, a tela fica bloqueada, para ninguém usar a API sem identificação.
 
 | Controle | Como funciona |
 |---|---|
@@ -132,6 +135,9 @@ O mesmo `simulador.py` passa a exigir login quando encontra os segredos do servi
 | Contador na página | Pessoas diferentes que já entraram, sem mostrar quem são |
 | Limite de uso | 20 perguntas por pessoa e 200 no total por dia, verificados antes de chamar o modelo |
 | Feedback | 👍/👎 e comentário na tabela `perguntas` |
+| Teto de gasto | Limite mensal com bloqueio na conta da OpenAI, em um projeto separado |
+
+Os dados registrados e o motivo estão na [política de privacidade](PRIVACIDADE.md). O código aceita login da Microsoft, mas hoje só o do Google está ativo.
 
 ### Parâmetros do `.env`
 

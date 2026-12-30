@@ -21,7 +21,7 @@ from assistente.registro import LIMITE_POR_PESSOA, Registro
 ARQUIVO_FEEDBACK = RAIZ / "data" / "feedback.csv"
 VOTOS = {1: "positiva", 0: "negativa"}  # valores devolvidos pelo componente de joia
 PROVEDORES = {"google": "Entrar com Google", "microsoft": "Entrar com Microsoft"}
-PRIVACIDADE = "https://github.com/alexlourenc/assistente-corporativo-rag/blob/web/PRIVACIDADE.md"
+PRIVACIDADE = "https://github.com/alexlourenc/assistente-corporativo-rag/blob/main/PRIVACIDADE.md"
 EXEMPLOS = [
     "Qual é o limite de reembolso para despesas com alimentação?",
     "Posso viajar de classe executiva?",
